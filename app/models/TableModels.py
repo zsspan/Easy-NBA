@@ -105,8 +105,8 @@ class MasterPlayer(db.Model):
     # timestamp for updates
     updated_at = db.Column(
         db.DateTime,
-        default=datetime.now(timezone.utc),
-        onupdate=datetime.now(timezone.utc),
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
     )
 
     player = db.relationship("Player", backref="master_entry", uselist=False)

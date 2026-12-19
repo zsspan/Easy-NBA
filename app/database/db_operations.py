@@ -4,9 +4,14 @@ functions for reading, writing, updating, and reformatting queried
 data.
 """
 
+from datetime import datetime, timedelta, timezone
+import re
 from .data_retrieval import PlayerInfo
 from ..models.TableModels import MasterPlayer, db, Player, RegularSeason, PostSeason, PlayerInfo
 import pandas as pd
+
+ACTIVE_PLAYER_TTL = timedelta(hours=24)
+RETIRED_PLAYER_TTL = timedelta(days=7)
 
 def add_player(player_query, reg, playoffs, info: dict):
     "Writes a new player to the DB"
@@ -96,6 +101,124 @@ def add_player_info(player_id: int, info: dict) -> None:
     )
 
     db.session.add(player_info)
+
+def update_player(player_obj, reg, playoffs, info: dict) -> bool:
+    """Updates an existing player's stats, info, and master table entry in-place."""
+    try:
+        player_id = player_obj.id
+
+        RegularSeason.query.filter_by(player_id=player_id).delete()
+        PostSeason.query.filter_by(player_id=player_id).delete()
+
+        add_regular_season_stats(player_id, reg)
+        add_post_season_stats(player_id, playoffs)
+
+        positions = info.get('position', [])
+        teams = info.get('teams', [])
+        awards = info.get('awards', [])
+
+        positions_str = ', '.join(positions) if positions else None
+        teams_str = ', '.join(teams) if teams else None
+        awards_str = ', '.join(awards) if awards else None
+
+        player_info = PlayerInfo.query.filter_by(player_id=player_id).first()
+        if player_info:
+            player_info.link = info.get('img_link')
+            player_info.positions = positions_str
+            player_info.teams = teams_str
+            player_info.awards = awards_str
+            player_info.case_name = info.get('player_name')
+        else:
+            add_player_info(player_id, info)
+
+        db.session.flush()
+        update_master_player(player_id, reg, commit=False)
+        db.session.commit()
+        return True
+
+    except Exception as e:
+        print("Error updating player:", e)
+        db.session.rollback()
+        return False
+
+
+def get_player_by_id(player_id: int):
+    """Queries a Player record by primary key."""
+    try:
+        return db.session.get(Player, int(player_id))
+    except Exception as e:
+        print("Error retrieving player by id:", e)
+        return None
+
+
+def get_player_updated_at(player_id: int):
+    """Returns the UTC-aware updated_at timestamp for a player, or None."""
+    master_player = MasterPlayer.query.filter_by(player_id=player_id).first()
+    if not master_player or not master_player.updated_at:
+        return None
+    ts = master_player.updated_at
+    if ts.tzinfo is None:
+        ts = ts.replace(tzinfo=timezone.utc)
+    else:
+        ts = ts.astimezone(timezone.utc)
+    return ts
+
+
+def format_updated_at(updated_at) -> tuple[str, str]:
+    """Returns (iso_utc_str, normalized_display_str) for UI rendering."""
+    if not updated_at:
+        return "", "Unknown"
+    if updated_at.tzinfo is None:
+        updated_at = updated_at.replace(tzinfo=timezone.utc)
+    else:
+        updated_at = updated_at.astimezone(timezone.utc)
+    iso_str = updated_at.strftime("%Y-%m-%dT%H:%M:%SZ")
+    display_str = updated_at.strftime("%b %d, %Y %H:%M UTC")
+    return iso_str, display_str
+
+
+def is_player_active(player_obj) -> bool:
+    """Infers whether a player is active based on their most recent regular season."""
+    if player_obj is None:
+        return True
+
+    if player_obj.player_info and player_obj.player_info.awards:
+        if "Hall of Fame" in player_obj.player_info.awards:
+            return False
+
+    seasons = [
+        row.season
+        for row in RegularSeason.query.filter_by(player_id=player_obj.id).all()
+        if row.season
+    ]
+    season_years = []
+    for s in seasons:
+        match = re.match(r"^(\d{4})-\d{2}$", s.strip())
+        if match:
+            season_years.append(int(match.group(1)))
+
+    if not season_years:
+        return True
+
+    now = datetime.now(timezone.utc)
+    current_nba_season_year = now.year if now.month >= 10 else now.year - 1
+    return max(season_years) >= current_nba_season_year - 1
+
+
+def is_player_stale(
+    player_obj,
+    active_ttl: timedelta = ACTIVE_PLAYER_TTL,
+    retired_ttl: timedelta = RETIRED_PLAYER_TTL,
+) -> bool:
+    """Returns True if the player's cached data is older than its TTL."""
+    if player_obj is None:
+        return True
+    updated_at = get_player_updated_at(player_obj.id)
+    if updated_at is None:
+        return True
+    ttl = active_ttl if is_player_active(player_obj) else retired_ttl
+    return (datetime.now(timezone.utc) - updated_at) >= ttl
+
 
 def get_player_object(player_query: str):
     """Given a player name, fxn queries for player in the DB""" 
@@ -267,13 +390,14 @@ def get_position(id) -> list[str]:
         return info.positions.split(', ')[0]
     return None
 
-def update_master_player(player_id, reg_stats):
+def update_master_player(player_id, reg_stats, commit: bool = True):
     pos_mapping = {'PG': 1, 'SG': 2, 'SF': 3, 'PF': 4, 'C': 5}
     
     reg_stats = reg_stats[reg_stats['Season']=='Career']
     reg_stats_row = reg_stats.iloc[0]
     pos_str = get_position(player_id)
-    pos_num = pos_mapping[pos_str]
+    pos_num = pos_mapping.get(pos_str, 3)
+    now_utc = datetime.now(timezone.utc)
 
     master_player = MasterPlayer.query.filter_by(player_id=player_id).first()
     
@@ -291,9 +415,11 @@ def update_master_player(player_id, reg_stats):
         master_player.three_point_percentage = reg_stats_row['3P%']
         master_player.free_throw_percentage = reg_stats_row['FT%']
         master_player.minutes = reg_stats_row['MP']
+        master_player.updated_at = now_utc
 
         print("updated master table")
-        db.session.commit()
+        if commit:
+            db.session.commit()
     
     else:
         # if no entry exists, create a new one
@@ -310,12 +436,14 @@ def update_master_player(player_id, reg_stats):
             fg_percentage=reg_stats_row['FG%'],
             three_point_percentage=reg_stats_row['3P%'],
             free_throw_percentage=reg_stats_row['FT%'],
-            minutes=reg_stats_row['MP']
+            minutes=reg_stats_row['MP'],
+            updated_at=now_utc
         )
         print("appended to master table")
 
         db.session.add(new_master_player)
-        db.session.commit()
+        if commit:
+            db.session.commit()
 
 def query_all_master_table():
     """Queries all players from the master table"""

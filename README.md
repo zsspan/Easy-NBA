@@ -1,6 +1,6 @@
 # Easy-NBA
 
-**Easy-NBA** is a Flask-based web application designed to be the all-in one experience for NBA statistical data. It uses a combination of web scraping, database management, and machine learning to provide an immersive experience in visualizing, comparing, analyzing, and predicting career statistical data. Visit [easy-nba.onrender.com](https://easy-nba.onrender.com/visualize) to take a look or read below for the full features!
+**Easy-NBA** is a Flask-based web application designed to be the all-in one experience for NBA statistical data. It uses a combination of web scraping, database management, and machine learning to provide an immersive experience in visualizing, comparing, analyzing, and predicting career statistical data. Visit [easy-nba.vercel.app](https://easy-nba.vercel.app/) to take a look or read below for the full features!
 
 ## Features and Images
 
@@ -27,18 +27,21 @@ Use these pages to view your favourite players' statistics, compare NBA players 
 
 ## Deployment/Installation
 
-**NEW!** Easy-NBA is finally available online through Render!
+**NEW!** Easy-NBA is now live on Vercel (backed by TiDB Cloud)!
 
-Visit [easy-nba.onrender.com](https://easy-nba.onrender.com/visualize) to get the full experience!
-Note: currently the Render server may be offline, so please await future improvements
+Visit [easy-nba.vercel.app](https://easy-nba.vercel.app/) to get the full experience!
 
-**Optional: Clone through Git**
-Currently, the DB is not situated for offline use, but the .sql file will be available soon.
-To clone the repository you can start `run.py` after cloning via:
+**Optional: Run Locally**
+The repository includes a local SQLite database (`instance/site.db`) ready for offline/local use out of the box:
 
-```
+```bash
 git clone https://github.com/zsspan/Easy-NBA
+cd Easy-NBA
+pip install -r requirements.txt
+python run.py
 ```
+
+*(To connect to a remote MySQL / TiDB database instead of local SQLite, set `DATABASE_URL` in a `.env` file.)*
 
 ## Technologies Used
 

@@ -8,6 +8,16 @@ from bs4 import BeautifulSoup
 import pandas as pd
 import requests
 import re
+from unidecode import unidecode
+
+REQUEST_HEADERS = {
+    "User-Agent": (
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+        "AppleWebKit/537.36 (KHTML, like Gecko) "
+        "Chrome/124.0.0.0 Safari/537.36"
+    ),
+    "Accept-Language": "en-US,en;q=0.9",
+}
 
 class BasketballReference:
     def __init__(self, name: str):
@@ -35,22 +45,30 @@ class BasketballReference:
         new_url = BR_TEMPLATE + BR_SUBHEADING + last_initial + "/"
         try:
             # first request (1/2)
-            response = requests.get(new_url)
+            response = requests.get(new_url, headers=REQUEST_HEADERS, timeout=15)
+            response.raise_for_status()
 
             soup = BeautifulSoup(response.content, "html.parser")
 
-            # for edge cases like 'DeMar DeRozan'
-            regex = re.compile(player, re.IGNORECASE)
-            player_link = soup.find("a", string=regex)
+            # for edge cases like 'DeMar DeRozan' and accented names like 'Nikola Jokić'
+            normalized_query = unidecode(player).strip().lower()
+            player_link = None
+            for a_tag in soup.find_all("a", href=re.compile(r"^/players/")):
+                if unidecode(a_tag.get_text(strip=True)).lower() == normalized_query:
+                    player_link = a_tag
+                    break
 
-            self.set_name(player_link.get_text())
-            # print(player_link.get_text())
+            if not player_link:
+                regex = re.compile(re.escape(player), re.IGNORECASE)
+                player_link = soup.find("a", string=regex)
 
             if player_link:
-                player_url = BR_TEMPLATE + player_link["href"] + "/"
+                self.set_name(player_link.get_text())
+                player_url = BR_TEMPLATE + player_link["href"]
                     
                 # fetch and parse the player's page (2/2 requests)
-                player_response = requests.get(player_url)
+                player_response = requests.get(player_url, headers=REQUEST_HEADERS, timeout=15)
+                player_response.raise_for_status()
                 player_soup = BeautifulSoup(player_response.content, 'html.parser')
                 
                 return player_url, player_soup
