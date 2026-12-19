@@ -11,7 +11,7 @@ import numpy as np
 
 from .database.db_operations import get_player_info, get_player_name, query_all_master_table, query_all_players
 
-FEATS = ['G', 'PTS', 'TRB', 'AST', 'STL', 'BLK', 'FG%', '3P%', 'FG%','FT%', 'TOV']
+FEATS = ['G', 'PTS', 'TRB', 'AST', 'STL', 'BLK', 'FG%', '3P%', 'FT%', 'TOV']
 
 # deprecated for now
 def create_master_table():
@@ -86,8 +86,11 @@ def create_master_table2():
     return df
 
 def scale_data(df):
+    df = df.copy()
+    for col in FEATS:
+        df[col] = pd.to_numeric(df[col], errors='coerce').fillna(-1.0).astype(float)
+
     # adjust weights
-    df['Pos'] = df['Pos']
     df['G'] = df['G'] * 0.25
 
     df['AST'] = df['AST'] * 1.4
@@ -99,10 +102,11 @@ def scale_data(df):
 
     df['TOV'] = df['TOV'] * 0.5
 
-
     scaler = StandardScaler()
-    df[FEATS] = scaler.fit_transform(df[FEATS])  # apply scaling
-    
+    scaled_vals = scaler.fit_transform(df[FEATS])
+    for i, col in enumerate(FEATS):
+        df[col] = scaled_vals[:, i]
+
     return df
 
 
