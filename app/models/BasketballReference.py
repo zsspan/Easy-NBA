@@ -10,6 +10,15 @@ import requests
 import re
 from unidecode import unidecode
 
+REQUEST_HEADERS = {
+    "User-Agent": (
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+        "AppleWebKit/537.36 (KHTML, like Gecko) "
+        "Chrome/124.0.0.0 Safari/537.36"
+    ),
+    "Accept-Language": "en-US,en;q=0.9",
+}
+
 class BasketballReference:
     def __init__(self, name: str):
         self.name = name
@@ -36,7 +45,8 @@ class BasketballReference:
         new_url = BR_TEMPLATE + BR_SUBHEADING + last_initial + "/"
         try:
             # first request (1/2)
-            response = requests.get(new_url)
+            response = requests.get(new_url, headers=REQUEST_HEADERS, timeout=15)
+            response.raise_for_status()
 
             soup = BeautifulSoup(response.content, "html.parser")
 
@@ -57,7 +67,8 @@ class BasketballReference:
                 player_url = BR_TEMPLATE + player_link["href"]
                     
                 # fetch and parse the player's page (2/2 requests)
-                player_response = requests.get(player_url)
+                player_response = requests.get(player_url, headers=REQUEST_HEADERS, timeout=15)
+                player_response.raise_for_status()
                 player_soup = BeautifulSoup(player_response.content, 'html.parser')
                 
                 return player_url, player_soup

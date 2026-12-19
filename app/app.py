@@ -4,6 +4,7 @@ also contains major app_routes such as the home and delete app route.
 """
 
 import os
+import certifi
 import pymysql
 
 from dotenv import load_dotenv
@@ -24,9 +25,16 @@ DEFAULT_SQLITE_URI = f"sqlite:///{os.path.join(BASE_DIR, 'instance', 'site.db')}
 
 app = Flask(__name__, template_folder="../templates", static_folder="../static")
 
-app.config["SQLALCHEMY_DATABASE_URI"] = (
-    os.getenv("DATABASE_URL") or os.getenv("MYSQL_DB_URI") or DEFAULT_SQLITE_URI
-)
+db_uri = os.getenv("DATABASE_URL") or os.getenv("MYSQL_DB_URI") or DEFAULT_SQLITE_URI
+app.config["SQLALCHEMY_DATABASE_URI"] = db_uri
+
+engine_options = {"pool_pre_ping": True}
+if not db_uri.startswith("sqlite"):
+    engine_options["pool_recycle"] = 280
+if "tidbcloud.com" in db_uri and "ssl_ca" not in db_uri:
+    engine_options["connect_args"] = {"ssl": {"ca": certifi.where()}}
+
+app.config["SQLALCHEMY_ENGINE_OPTIONS"] = engine_options
 db.init_app(app)
 migrate = Migrate(app, db)
 
@@ -115,6 +123,7 @@ def compare():
 @app.route("/visualize", methods=["GET", "POST"])
 def visualize():
     player_info = player_obj = closest_players = cluster = None
+    scatter_data = []
 
     if request.method == "POST":
         user_input = request.form.get("player", "").title()
@@ -125,7 +134,7 @@ def visualize():
 
             if player_obj:
                 closest_players = handle_closest_player(player_obj.id, 25)
-                cluster = handle_kmeans(player_obj.id)
+                cluster, scatter_data = handle_kmeans(player_obj.id)
 
     return render_template(
         "visualize.html",
@@ -133,6 +142,7 @@ def visualize():
         player_info=player_info,
         closest_players=closest_players,
         cluster=cluster,
+        scatter_data=scatter_data,
     )
 
 

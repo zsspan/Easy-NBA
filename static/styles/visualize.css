@@ -51,6 +51,7 @@
     width: 80%;
 }
 
+.scatterplot #scatterplot-chart,
 .scatterplot iframe {
     border: none;
     width: 100%;
@@ -58,6 +59,9 @@
     max-width: 800px;
     margin: 0 auto;
     display: block;
+    background-color: white;
+    border-radius: 15px;
+    overflow: hidden;
 }
 
 .stats-head h2 {

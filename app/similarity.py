@@ -3,14 +3,11 @@ Module contains machine learning functions to determine
 similarity. Hosts a KNN model to find closest players.
 """
 
-import os
 from sklearn.preprocessing import StandardScaler
 from sklearn.neighbors import NearestNeighbors
 from sklearn.cluster import KMeans
 import pandas as pd
 import numpy as np
-import seaborn as sns
-import matplotlib.pyplot as plt
 
 from .database.db_operations import get_player_info, get_player_name, query_all_master_table, query_all_players
 
@@ -173,40 +170,39 @@ def get_similarity_score(pid1: int, pid2: int) -> int:
     
     return similarity_score
 
-import plotly.express as px
-
-def get_kmeans_cluster(pid: int) -> int:
+def get_kmeans_cluster(pid: int) -> tuple[int, list[dict]]:
     try:
         df = create_master_table2()
-        pid_col = df['Player_ID']
+        if df.empty or len(df) < 4:
+            return -1, []
 
+        pid_col = df['Player_ID']
         feats = df.drop(['Player_ID'], axis=1)
 
         scaler = StandardScaler()
         df_scaled = scaler.fit_transform(feats)
 
-        kmeans = KMeans(n_clusters=4)
+        kmeans = KMeans(n_clusters=4, random_state=42)
 
         feats['Player_ID'] = pid_col
         feats['Cluster'] = kmeans.fit_predict(df_scaled)
         feats['Name'] = feats['Player_ID'].apply(lambda x: get_player_name(x))
 
-        generate_plotly(feats)
+        scatter_points = [
+            {
+                'name': row['Name'],
+                'pts': float(row['PTS']),
+                'ast': float(row['AST']),
+                'trb': float(row['TRB']),
+                'cluster': int(row['Cluster']),
+                'is_selected': int(row['Player_ID']) == int(pid),
+            }
+            for _, row in feats.iterrows()
+        ]
 
         cluster_num = int(feats[feats['Player_ID'] == pid]['Cluster'].values[0])
-        return cluster_num
+        return cluster_num, scatter_points
 
     except Exception as e:
         print(f"Error in get_kmeans_cluster: {e}")
-        return -1  # Return a default value or handle it as needed
-
-
-def generate_plotly(feats: int) -> None:
-    fig = px.scatter(feats, x='PTS', y='AST', color='Cluster', hover_data=['TRB','Name'])
-    fig.write_html('static/img/scatterplot.html')
-
-    output_dir = 'static/img'
-    os.makedirs(output_dir, exist_ok=True)
-
-    output_file = os.path.join(output_dir, 'scatterplot.html')
-    fig.write_html(output_file)
+        return -1, []

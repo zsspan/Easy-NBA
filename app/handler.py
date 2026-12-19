@@ -175,5 +175,5 @@ def handle_comp_dict(comp_df1: pd.DataFrame, comp_df2: pd.DataFrame) -> tuple[di
          return {}, {}
     return create_comp_dict(comp_df1, comp_df2)
 
-def handle_kmeans(id: int) -> int:
+def handle_kmeans(id: int) -> tuple[int, list[dict]]:
     return get_kmeans_cluster(id)
