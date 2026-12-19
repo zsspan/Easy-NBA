@@ -1,6 +1,7 @@
 .venv/
 **/__pycache__/
 venv/
+.env
 jupyter/.ipynb_checkpoints/
 
 static/img/scatterplot.html

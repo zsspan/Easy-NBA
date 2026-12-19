@@ -6,6 +6,7 @@ also contains major app_routes such as the home and delete app route.
 import os
 import pymysql
 
+from dotenv import load_dotenv
 from flask import Flask, jsonify, redirect, request, render_template, url_for
 from flask_migrate import Migrate
 
@@ -15,11 +16,17 @@ from .models.TableModels import db
 from sqlalchemy import text
 
 
+load_dotenv(override=True)
 pymysql.install_as_MySQLdb()
+
+BASE_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+DEFAULT_SQLITE_URI = f"sqlite:///{os.path.join(BASE_DIR, 'instance', 'site.db')}"
 
 app = Flask(__name__, template_folder="../templates", static_folder="../static")
 
-app.config["SQLALCHEMY_DATABASE_URI"] = os.getenv("MYSQL_DB_URI")
+app.config["SQLALCHEMY_DATABASE_URI"] = (
+    os.getenv("DATABASE_URL") or os.getenv("MYSQL_DB_URI") or DEFAULT_SQLITE_URI
+)
 db.init_app(app)
 migrate = Migrate(app, db)
 

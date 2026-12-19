@@ -8,6 +8,7 @@ from bs4 import BeautifulSoup
 import pandas as pd
 import requests
 import re
+from unidecode import unidecode
 
 class BasketballReference:
     def __init__(self, name: str):
@@ -39,15 +40,21 @@ class BasketballReference:
 
             soup = BeautifulSoup(response.content, "html.parser")
 
-            # for edge cases like 'DeMar DeRozan'
-            regex = re.compile(player, re.IGNORECASE)
-            player_link = soup.find("a", string=regex)
+            # for edge cases like 'DeMar DeRozan' and accented names like 'Nikola Jokić'
+            normalized_query = unidecode(player).strip().lower()
+            player_link = None
+            for a_tag in soup.find_all("a", href=re.compile(r"^/players/")):
+                if unidecode(a_tag.get_text(strip=True)).lower() == normalized_query:
+                    player_link = a_tag
+                    break
 
-            self.set_name(player_link.get_text())
-            # print(player_link.get_text())
+            if not player_link:
+                regex = re.compile(re.escape(player), re.IGNORECASE)
+                player_link = soup.find("a", string=regex)
 
             if player_link:
-                player_url = BR_TEMPLATE + player_link["href"] + "/"
+                self.set_name(player_link.get_text())
+                player_url = BR_TEMPLATE + player_link["href"]
                     
                 # fetch and parse the player's page (2/2 requests)
                 player_response = requests.get(player_url)

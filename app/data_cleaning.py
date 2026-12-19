@@ -45,7 +45,7 @@ def clean_aggregates(df: pd.DataFrame) -> pd.DataFrame:
         agg_count += 1
     
 def clean_fill(df: pd.DataFrame):
-    df.replace(r"^Did not play.*", "-", regex=True, inplace=True)
+    df.replace(r"(?i)^Did not play.*", "-", regex=True, inplace=True)
     df.fillna(-1, inplace=True) # need to fix later
     df['G'] = df['G'].astype(int) # need to fix later
     

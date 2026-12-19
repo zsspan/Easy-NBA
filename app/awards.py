@@ -3,7 +3,8 @@ Module for parsing raw HTML data and extracting relevant
 awards information.
 """
 
-from bs4 import BeautifulSoup
+import re
+from bs4 import BeautifulSoup, Comment
 
 def format_all_league(counter: dict) -> list:
     if counter is None:
@@ -28,19 +29,23 @@ def format_all_league(counter: dict) -> list:
     return format
 
 def seperate_all_league(soup: BeautifulSoup):
-    # parses the HTML table for all-league info
+    # parses the HTML for all-league info (handles both current span layout and legacy td.single layout)
 
     if soup is None:
         return
-    
-    td_elements = soup.find_all('td', class_='single')
+
+    elements = soup.find_all('span')
+    if not elements:
+        elements = soup.find_all('td', class_='single')
 
     league_counts = {}
-    for td in td_elements:
-        text = td.get_text(strip=True)
+    for el in elements:
+        text = el.get_text(' ', strip=True)
 
         if text:
-            category = text[7:]
+            category = re.sub(r'^\d{4}-\d{2}\s*', '', text).strip()
+            if not category:
+                continue
             if category in league_counts:
                 league_counts[category] += 1  # Increment count
             else:
@@ -49,27 +54,23 @@ def seperate_all_league(soup: BeautifulSoup):
     return league_counts
 
 def get_all_league_list(soup: BeautifulSoup) -> BeautifulSoup:
-    # gets raw all-league data
+    # gets raw all-league data (Basketball-Reference wraps leaderboard divs inside HTML comments)
     if soup is None:
-        return []
-    
-    # div = soup.find('ul', id="leaderboard_all_league")
-    """for some reason BeautifulSoup cannot find the div with
-    id='leaderboard_all_league', this is probably a BeautifulSoup error.
-    Alternatively, we manually find it via string methods"""
+        return None
 
-    soup_string = str(soup)
-    start_index = soup_string.find('<div id="leaderboard_all_league"')
-    end_index = soup_string.find('</div>', start_index) + len('</div>')
+    div = soup.find('div', id='leaderboard_all_league')
+    if div is not None:
+        return div
 
-    if start_index != -1 and end_index != -1:
-        specific_div = soup_string[start_index:end_index]
-    else:
-        print("Div with id 'leaderboard_all_league' not found.")
-        return
-    
-    soup = BeautifulSoup(specific_div, 'html.parser')
-    return soup
+    for comment in soup.find_all(string=lambda text: isinstance(text, Comment)):
+        if 'leaderboard_all_league' in comment:
+            comment_soup = BeautifulSoup(comment, 'html.parser')
+            div = comment_soup.find('div', id='leaderboard_all_league')
+            if div is not None:
+                return div
+
+    print("Div with id 'leaderboard_all_league' not found.")
+    return None
 
 
 def get_awards_list(soup: BeautifulSoup) -> list:
