@@ -11,7 +11,7 @@ from flask import Flask, jsonify, redirect, request, render_template, url_for
 from flask_migrate import Migrate
 
 # asbtraction
-from .handler import handle_closest_player, handle_comp_dict, handle_comparison, handle_deletion_status, handle_kmeans, handle_player_data
+from .handler import handle_closest_player, handle_comp_dict, handle_comparison, handle_deletion_status, handle_kmeans, handle_player_data, handle_player_update
 from .models.TableModels import db
 from sqlalchemy import text
 
@@ -60,6 +60,17 @@ def home():
         player_info=player_info,
         closest_player=closest_player,
     )
+
+
+@app.route("/update_player", methods=["POST"])
+def update_player_route():
+    data = request.get_json() or {}
+    player_id = data.get("player_id")
+
+    p_name, updated, detail = handle_player_update(player_id)
+    if updated:
+        return jsonify({"success": True, "player_name": p_name, "updated_at": detail})
+    return jsonify({"success": False, "error": detail}), 400
 
 
 @app.route("/delete_player", methods=["POST"])

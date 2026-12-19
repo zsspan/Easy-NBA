@@ -9,51 +9,117 @@ import pandas as pd
 from .awards import get_priority_awards
 from .comparison import create_comp_df, create_comp_dict
 from .data_cleaning import front_end_clean
-from .database.db_operations import add_player, convert_reg_to_df, convert_post_to_df, delete_player_from_id, get_player_info, get_player_name, get_player_object, get_player_tables, update_master_player
+from .database.db_operations import (
+    add_player,
+    convert_post_to_df,
+    convert_reg_to_df,
+    delete_player_from_id,
+    format_updated_at,
+    get_player_by_id,
+    get_player_info,
+    get_player_name,
+    get_player_object,
+    get_player_tables,
+    get_player_updated_at,
+    is_player_stale,
+    update_master_player,
+    update_player,
+)
 from .models.BasketballReference import BasketballReference
 from .database.data_retrieval import PlayerInfo
 from .similarity import get_closest_player, get_kmeans_cluster, get_similarity_score
 
 
-def handle_player_data(user_input) -> tuple:
-    player_lower = user_input.lower()
+def _scrape_player(query_name: str):
+    """Scrapes fresh stats and info for a player from Basketball-Reference."""
+    player_raw = BasketballReference(query_name)
+    if not player_raw.soup:
+        raise ValueError(f"Player '{query_name}' not found on Basketball-Reference")
+    player = PlayerInfo(player_raw)
+    reg, playoffs = player.reg, player.post
+    player_info = player.get_player_info()
+    return reg, playoffs, player_info
+
+
+def _attach_metadata(player_obj, player_info: dict) -> dict:
+    """Attaches priority awards and normalized last-updated timestamps."""
+    player_info['priority_awards'] = get_priority_awards(player_info.get('awards', []))
+    updated_at = get_player_updated_at(player_obj.id) if player_obj else None
+    iso_str, display_str = format_updated_at(updated_at)
+    player_info['updated_at_iso'] = iso_str
+    player_info['updated_at_display'] = display_str
+    return player_info
+
+
+def handle_player_data(user_input, force_refresh: bool = False) -> tuple:
+    player_lower = user_input.strip().lower()
     player_obj = get_player_object(player_lower)
-    # player already in DB, READ
+
+    # player already in DB: reuse SQL if fresh, or auto-refresh in-place if stale
     if player_obj:
-        print("Player is already in the database")
-        reg_query, playoffs_query = get_player_tables(player_obj)
-        reg, playoffs = convert_reg_to_df(reg_query), convert_post_to_df(playoffs_query)
-        player_info = get_player_info(player_lower)
-        # new
-        player_info['priority_awards'] = get_priority_awards(player_info['awards'])
-        # update_master_player(player_obj.id, reg) #for manual update
+        refreshed = False
+        if force_refresh or is_player_stale(player_obj):
+            lookup_name = (
+                player_obj.player_info.case_name
+                if (player_obj.player_info and player_obj.player_info.case_name)
+                else user_input
+            )
+            try:
+                print(f"Cached data for '{lookup_name}' is stale; fetching updated stats...")
+                reg, playoffs, player_info = _scrape_player(lookup_name)
+                if update_player(player_obj, reg, playoffs, player_info):
+                    refreshed = True
+            except Exception as e:
+                print(f"Auto-refresh failed for '{lookup_name}', falling back to cached DB data:", e)
 
-    # player not in DB, WRITE
-    elif not player_obj:
+        if not refreshed:
+            print("Player is already in the database (using cached data)")
+            reg_query, playoffs_query = get_player_tables(player_obj)
+            reg, playoffs = convert_reg_to_df(reg_query), convert_post_to_df(playoffs_query)
+            player_info = get_player_info(player_lower)
+
+        player_info = _attach_metadata(player_obj, player_info)
+
+    # player not in DB, scrape and WRITE
+    else:
         try:
-            player_cleaned = user_input.replace("'", "").lower().split()
-            player_cleaned = player_cleaned[0] + "_" + player_cleaned[1]
-            player_raw = BasketballReference(user_input)
-            player = PlayerInfo(player_raw)
-            reg, playoffs = player.reg, player.post
-            player_info = player.get_player_info()
-            # new
-            player_info['priority_awards'] = get_priority_awards(player_info['awards'])
-            
-            if not player_obj:
-                print("Player is NEW")
-                add_player(player_lower, reg, playoffs, player_info)
-                player_obj = get_player_object(player_lower)
-
-                update_master_player(player_obj.id, reg)
-                # print(player_obj.id)
-            
+            reg, playoffs, player_info = _scrape_player(user_input)
+            print("Player is NEW")
+            add_player(player_lower, reg, playoffs, player_info)
+            player_obj = get_player_object(player_lower)
+            update_master_player(player_obj.id, reg)
+            player_info = _attach_metadata(player_obj, player_info)
         except Exception as e:
             print("Sorry, the player couldn't be found:", e)
             return None
-    
+
     reg, playoffs = front_end_clean(reg), front_end_clean(playoffs)
     return player_obj, reg, playoffs, player_info
+
+
+def handle_player_update(player_id: int) -> tuple:
+    """In-place refresh of an existing player by ID without deleting their Player row."""
+    player_obj = get_player_by_id(player_id)
+    if not player_obj:
+        return None, False, "Player could not be found."
+
+    lookup_name = (
+        player_obj.player_info.case_name
+        if (player_obj.player_info and player_obj.player_info.case_name)
+        else player_obj.name
+    )
+
+    try:
+        reg, playoffs, player_info = _scrape_player(lookup_name)
+        updated = update_player(player_obj, reg, playoffs, player_info)
+        if not updated:
+            return player_obj.name, False, "Failed to save updated stats."
+        updated_at = get_player_updated_at(player_obj.id)
+        iso_str, _ = format_updated_at(updated_at)
+        return player_obj.name, True, iso_str
+    except Exception as e:
+        print(f"Error refreshing player {player_id} ({lookup_name}):", e)
+        return player_obj.name, False, str(e)
 
 
 def handle_closest_player(id: int, num_players=3) -> str:

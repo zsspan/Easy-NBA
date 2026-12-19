@@ -29,6 +29,12 @@
                         <p class="max-width"><b>Primary Teams: <br /></b>{{ player_info["teams"] | join(', ') }}</p>
                     </div>
                     <button class="test-btn" id='delete-btn' data-player-id='{{ player_id }}'>Update Stats</button>
+                    {% if player_info.get("updated_at_display") %}
+                    <p class="last-updated" data-updated-at="{{ player_info['updated_at_iso'] }}">
+                        <span class="last-updated-label">Last updated:</span>
+                        <span class="last-updated-time">{{ player_info["updated_at_display"] }}</span>
+                    </p>
+                    {% endif %}
                 </div>
                 <div class="right">
                     <div class="awards round" data-awards='{{ player_info["awards"] | tojson | safe }}'></div>

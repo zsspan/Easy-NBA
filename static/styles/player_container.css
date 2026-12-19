@@ -124,7 +124,35 @@
     /* Slightly increase size on hover */
 }
 
+.test-btn:disabled {
+    opacity: 0.65;
+    cursor: wait;
+    transform: none;
+}
+
+.last-updated {
+    margin: 0.5em 0 0 0;
+    font-size: 12px;
+    color: #334e68;
+    text-align: center;
+    line-height: 1.4;
+}
+
+.last-updated-label {
+    display: block;
+    font-weight: bold;
+}
+
+.last-updated-time {
+    display: block;
+}
+
 @media (max-width: 600px) {
+    .last-updated-label,
+    .last-updated-time {
+        display: inline;
+    }
+
     .awards {
         gap: 0.2em;
     }
